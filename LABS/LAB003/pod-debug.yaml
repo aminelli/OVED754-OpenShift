@@ -1,0 +1,14 @@
+kind: Pod
+apiVersion: v1
+metadata:
+  name: poddebug
+  namespace: corso
+  labels:
+    app: debug
+    env: prod
+spec:
+  containers:
+    - name: poddebug-cnt
+      image: aminelli/ubuntu-rai-base:v2.0
+      command: ["/bin/bash"]
+      args: ["-c", "while true; do sleep 30; done;"]
