@@ -1,0 +1,17 @@
+kind: Pod
+apiVersion: v1
+metadata:
+  name: podtest
+  namespace: corso
+  labels:
+    app: podtest
+    env: prod
+spec:
+  containers:
+    - name: podtest-cnt
+      image: hazelcast/hazelcast:latest
+      env:
+        - name: DNS_DOMAIN
+          value: cluster
+      ports:
+        - containerPort: 5701
