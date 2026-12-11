@@ -1,0 +1,82 @@
+# ===========================================
+# Deployment configuration for Kubernetes
+# ===========================================
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: dep-web-app-rai
+  namespace: corso
+  labels:
+    app: web-app-rai
+    env: prod
+    ver: "1.0"
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: web-app-rai
+      env: prod
+      ver: "1.0"
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1  # Max 1 pod disponibile durante l'aggiornamento
+      maxSurge: 1        # Max 1 pod extra durante l'aggiornamento
+  template:
+    metadata:
+      labels:
+        app: web-app-rai
+        env: prod
+        ver: "1.0"
+    spec:
+      # Terminazione graceful
+      # Tempo di attesa per la terminazione dei container prima di forzare lo stop
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: web-app-rai
+          image: aminelli/web-app-rai:v1.0
+          imagePullPolicy: IfNotPresent
+          # porte
+          ports:
+            - containerPort: 8080
+              protocol: TCP
+          env:
+            - name: JAVA_OPTS
+              value: "-Xms512m -Xmx1024m"
+            - name: SPRING_PROFILES_ACTIVE
+              value: "prod"
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "1024Mi"
+              cpu: "1000m"
+
+---
+
+# ===========================================
+# Service configuration for Kubernetes
+# ===========================================
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-web-app-rai
+  namespace: corso
+  labels:
+    app: web-app-rai
+    env: prod
+    ver: "1.0"
+spec:
+  type: ClusterIP
+  selector:
+    # Collega il servizio ai pod con queste etichette
+    app: web-app-rai
+    env: prod
+    ver: "1.0"
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80         # Porta del Service (interna al cluster)
+      targetPort: 8080 # Porta dei container (nel pod)
