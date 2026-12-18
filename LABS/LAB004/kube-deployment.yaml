@@ -80,3 +80,4 @@ spec:
       protocol: TCP
       port: 80         # Porta del Service (interna al cluster)
       targetPort: 8080 # Porta dei container (nel pod)
+
