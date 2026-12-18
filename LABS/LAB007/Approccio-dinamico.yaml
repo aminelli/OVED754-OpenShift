@@ -1,0 +1,154 @@
+# Provisioning dinamico: StorageClass + PVC + Pod
+
+Con l'approccio dinamico **non crei il PV**: lo genera il provisioner della StorageClass quando la PVC viene creata (o quando il pod la usa, con `WaitForFirstConsumer`).
+
+## Esempio generico (StorageClass + PVC + Pod)
+
+```yaml
+# 1) StorageClass (il provisioner dipende dal tuo ambiente)
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: sc-demo
+provisioner: rancher.io/local-path     # esempio: local-path-provisioner
+reclaimPolicy: Delete                  # Delete = il PV sparisce con la PVC
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+---
+# 2) PVC: richiede solo classe, modo e dimensione
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-dyn
+  namespace: corso
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: sc-demo
+  resources:
+    requests:
+      storage: 5Gi
+---
+# 3) Pod che usa la PVC
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-dyn
+  namespace: corso
+spec:
+  containers:
+    - name: app
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      command: ["sh", "-c", "echo 'ciao dinamico' >> /data/test.txt; sleep 3600"]
+      volumeMounts:
+        - name: storage
+          mountPath: /data
+  volumes:
+    - name: storage
+      persistentVolumeClaim:
+        claimName: pvc-dyn
+```
+
+## Verifica
+
+```bash
+kubectl apply -f dyn.yaml
+
+kubectl get sc
+kubectl get pvc -n corso      # Pending finché il pod non parte (WaitForFirstConsumer)
+kubectl get pod -n corso
+kubectl get pv                # il PV è stato creato automaticamente
+kubectl exec -n corso pod-dyn -- cat /data/test.txt
+```
+
+## Varianti di StorageClass per ambiente
+
+**CRC / OpenShift Local** (LVM Storage o classe già presente: controlla con `oc get sc`, di solito `crc-csi-hostpath-provisioner`). In questo caso **non serve creare la StorageClass**, basta riferirla nella PVC:
+
+```yaml
+spec:
+  storageClassName: crc-csi-hostpath-provisioner
+```
+
+**ARO / Azure Disk CSI**:
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: azure-disk-premium
+provisioner: disk.csi.azure.com
+parameters:
+  skuName: Premium_LRS
+  cachingMode: ReadOnly
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+```
+
+**Azure Files (RWX)**:
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: azure-files
+provisioner: file.csi.azure.com
+parameters:
+  skuName: Standard_LRS
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+allowVolumeExpansion: true
+mountOptions:
+  - dir_mode=0777
+  - file_mode=0777
+```
+(PVC con `accessModes: [ReadWriteMany]`)
+
+**NFS (csi-driver-nfs)**:
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: nfs-csi
+provisioner: nfs.csi.k8s.io
+parameters:
+  server: 192.168.1.10
+  share: /export
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+```
+
+**Longhorn**:
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: longhorn-2r
+provisioner: driver.longhorn.io
+parameters:
+  numberOfReplicas: "2"
+  staleReplicaTimeout: "30"
+allowVolumeExpansion: true
+```
+
+## Differenze rispetto allo statico
+
+| | Statico | Dinamico |
+|---|---|---|
+| PV | Creato a mano | Creato dal provisioner |
+| Oggetti da scrivere | PV + PVC + Pod | (SC) + PVC + Pod |
+| Binding | `storageClassName` + capacità + selector | Automatico tramite StorageClass |
+| Pulizia | Manuale (`Retain`) | Dipende da `reclaimPolicy` |
+| Uso tipico | Storage preesistente, lab | Cloud, produzione, self-service |
+
+## Note utili
+
+- **Classe di default**: se ometti `storageClassName` nella PVC viene usata la StorageClass annotata come default:
+  ```bash
+  kubectl patch sc sc-demo -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+  ```
+- **`reclaimPolicy: Delete`** cancella anche i dati alla rimozione della PVC: in produzione valuta `Retain`.
+- **`WaitForFirstConsumer`** evita che il volume venga creato in una zona/nodo diverso da quello dove verrà schedulato il pod.
+- **Espansione**: con `allowVolumeExpansion: true` basta modificare `spec.resources.requests.storage` della PVC (solo aumento).
+- Il `local-path-provisioner` va installato prima (non è incluso di default su cluster vanilla); su k3s/Rancher Desktop è già presente.
+
+Se vuoi, adatto l'esempio al tuo lab CRC (namespace `corso`) usando la StorageClass reale che trovi con `oc get sc`.

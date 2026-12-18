@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-storage
+  namespace: corso
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web-storage
+  template:
+    metadata:
+      labels:
+        app: web-storage
+    spec:
+      containers:
+        - name: web
+          image: nginx:latest
+          volumeMounts:
+            - name: azure-volume
+              mountPath: /usr/share/nginx/html/shared
+      volumes:
+        - name: azure-volume
+          persistentVolumeClaim:
+            claimName: azure-pvc

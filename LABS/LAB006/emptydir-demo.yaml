@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: emptydir-disk-demo
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: emptydir-disk-demo
+  template:
+    metadata:
+      labels:
+        app: emptydir-disk-demo
+    spec:
+      nodeSelector:
+        kubernetes.io/os: linux
+      containers:
+        - name: writer
+          image: busybox:1.36.1
+          command: ["sh", "-c", "trap 'exit 0' TERM; while :; do sleep 1; done"]
+          resources:
+            requests:
+              cpu: 300m
+              memory: 16Mi
+            limits:
+              cpu: 500m
+              memory: 64Mi
+          volumeMounts:
+            - name: shared-data
+              mountPath: /data
+        - name: reader
+          image: busybox:1.36.1
+          command: ["sleep", "3600000"]
+          resources:
+            requests:
+              cpu: 300m
+              memory: 16Mi
+            limits:
+              cpu: 500m
+              memory: 64Mi
+          volumeMounts:
+            - name: shared-data
+              mountPath: /data
+              readOnly: true
+      volumes:
+        - name: shared-data
+          emptyDir:
+            sizeLimit: 32Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: emptydir-memory-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: emptydir-memory-demo
+  template:
+    metadata:
+      labels:
+        app: emptydir-memory-demo
+    spec:
+      nodeSelector:
+        kubernetes.io/os: linux
+      containers:
+        - name: writer
+          image: busybox:1.36.1
+          command: ["sh", "-c", "trap 'exit 0' TERM; while :; do sleep 1; done"]
+          resources:
+            requests:
+              cpu: 300m
+              memory: 16Mi
+            limits:
+              cpu: 500m
+              memory: 64Mi
+          volumeMounts:
+            - name: shared-data
+              mountPath: /data
+        - name: reader
+          image: busybox:1.36.1
+          command: ["sleep", "3600000"]
+          resources:
+            requests:
+              cpu: 300m
+              memory: 16Mi
+            limits:
+              cpu: 500m
+              memory: 64Mi
+          volumeMounts:
+            - name: shared-data
+              mountPath: /data
+              readOnly: true
+      volumes:
+        - name: shared-data
+          emptyDir:
+            medium: Memory
+            sizeLimit: 32Mi
